@@ -70,7 +70,15 @@ def average_every_nhours(n, offset):
                 resampled=resampled[resampled.index.year.isin(n.investment_periods)]
                 resampled.index = snapshot_weightings.index
                 pnl[k] = resampled
-    return m
+
+    
+    ts_map = snapshots_unstacked.to_series().dt.floor(offset)
+    reduced = set(snapshot_weightings.index.get_level_values(1))
+    ts_map = ts_map[ts_map.isin(reduced)]
+    ts_map = ts_map.rename('reduced_snapshot')
+    ts_map.index.name = 'original_snapshot'
+
+    return m, ts_map
 
 def single_year_segmentation(n, snapshots, segments, config):
 
@@ -112,6 +120,12 @@ def single_year_segmentation(n, snapshots, segments, config):
     offsets = np.insert(cumsum, 0, 0)
     start_snapshot = snapshots[0][1] if n.multi_invest else snapshots[0]
     new_snapshots = pd.DatetimeIndex([start_snapshot + pd.Timedelta(hours=offset) for offset in offsets])
+
+    index_matching = agg.indexMatching()
+    ts_snapshots = pd.Series(new_snapshots, index = range(len(new_snapshots)))
+    ts_y_map = index_matching['SegmentIndex'].map(ts_snapshots).rename('reduced_snapshot')
+    ts_y_map.index.name = 'original_snapshot'
+
     if multi_index:
         new_snapshots = pd.MultiIndex.from_arrays(
             [new_snapshots.year.astype(int), new_snapshots],
@@ -127,14 +141,14 @@ def single_year_segmentation(n, snapshots, segments, config):
      
     logging.info(f"Segmentation complete for period: {y}")
 
-    return segmented_df, weightings
+    return segmented_df, weightings, ts_y_map
 
 def apply_time_segmentation(n, segments, config):
     logging.info(f"Aggregating time series to {segments} segments.")    
     years = n.investment_periods if n.multi_invest else [n.snapshots[0].year]
 
     if len(years) == 1:
-        segmented_df, weightings = single_year_segmentation(n, n.snapshots, segments, config)
+        segmented_df, weightings, ts_y_map = single_year_segmentation(n, n.snapshots, segments, config)
     else:
 
         with ProcessPoolExecutor(max_workers = min(len(years),config['nprocesses'])) as executor:
@@ -155,6 +169,9 @@ def apply_time_segmentation(n, segments, config):
         weightings = pd.concat(
             [parallel_seg[year].result()[1] for year in parallel_seg], axis=0
         )
+        ts_map = pd.concat(
+            [parallel_seg[year].result()[2] for year in parallel_seg], axis=0
+        )
 
     n.set_snapshots(segmented_df.index)
     n.snapshot_weightings = weightings   
@@ -167,7 +184,7 @@ def apply_time_segmentation(n, segments, config):
     n.generators_t['ramp_limit_up'] = pd.DataFrame(weights.values[:, None] * n.generators.loc[gens, 'ramp_limit_up'].values,index=n.snapshots, columns=gens).clip(upper=1)
     n.generators_t['ramp_limit_down'] = pd.DataFrame(weights.values[:, None] * n.generators.loc[gens, 'ramp_limit_down'].values,index=n.snapshots, columns=gens).clip(upper=1)
 
-    return n
+    return n, ts_map
 
 def single_year_tsam_clustering(n, snapshots, periods, method, config):
 
@@ -235,6 +252,12 @@ def single_year_tsam_clustering(n, snapshots, periods, method, config):
         freq="h",
     )
 
+    index_matching = agg.indexMatching()
+    ts_snapshots = pd.Series(reduced_snapshots, index = range(len(reduced_snapshots)))
+    reduced = index_matching['PeriodNum'] * 24 + index_matching['TimeStep']
+    ts_y_map = reduced.map(ts_snapshots).rename('reduced_snapshot')
+    ts_y_map.index.name = 'original_snapshot'
+
     if multi_index:
         reduced_snapshots = pd.MultiIndex.from_arrays(
             [np.array([y] * len(reduced_snapshots), dtype=int), reduced_snapshots],
@@ -251,7 +274,7 @@ def single_year_tsam_clustering(n, snapshots, periods, method, config):
 
     logging.info(f"{method} clustering complete for period: {y}")
 
-    return clustered_df, weightings
+    return clustered_df, weightings, ts_y_map
 
 
 def single_year_kshape_clustering(n, snapshots, periods, config):
@@ -278,6 +301,8 @@ def single_year_kshape_clustering(n, snapshots, periods, config):
 
     y = snapshots.get_level_values(0)[0] if multi_index else snapshots[0].year
 
+    original_snapshots = raw.index.copy()
+
     n_days = len(raw) // 24
     values = raw.to_numpy().reshape(n_days, 24, raw.shape[1])
 
@@ -294,6 +319,7 @@ def single_year_kshape_clustering(n, snapshots, periods, config):
 
     typical_days = []
     weights = []
+    reduced_ids = []
 
     for cluster_id in range(int(periods)):
         members = values[labels == cluster_id]
@@ -303,6 +329,7 @@ def single_year_kshape_clustering(n, snapshots, periods, config):
 
         typical_days.append(members.mean(axis=0))
         weights.append(float(len(members)))
+        reduced_ids.append(cluster_id)
 
     clustered_df = pd.DataFrame(
         np.vstack(typical_days),
@@ -320,6 +347,13 @@ def single_year_kshape_clustering(n, snapshots, periods, config):
         periods=len(clustered_df),
         freq="h",
     )
+
+    clusters = pd.Series(range(len(reduced_ids)), index = reduced_ids)
+    hour_of_day = np.tile(np.arange(24), n_days)
+    reduced = np.repeat([clusters[l] * 24 for l in labels], 24) + hour_of_day
+    ts_snapshots = pd.Series(reduced_snapshots, index = range(len(reduced_snapshots)))
+    ts_y_map = pd.Series(reduced, index = original_snapshots).map(ts_snapshots).rename('reduced_snapshot')
+    ts_y_map.index.name = 'original_snapshot'
 
     if multi_index:
         reduced_snapshots = pd.MultiIndex.from_arrays(
@@ -342,7 +376,7 @@ def single_year_kshape_clustering(n, snapshots, periods, config):
 
     logging.info(f"KSHAPE clustering complete for period: {y}")
 
-    return clustered_df, weightings
+    return clustered_df, weightings, ts_y_map
 
 
 
@@ -353,7 +387,7 @@ def apply_time_kshape_clustering(n, periods, config):
     years = n.investment_periods if n.multi_invest else [n.snapshots[0].year]
 
     if len(years) == 1:
-        clustered_df, weightings = single_year_kshape_clustering(n, n.snapshots, periods, config)
+        clustered_df, weightings, ts_y_map = single_year_kshape_clustering(n, n.snapshots, periods, config)
     else:
         with ProcessPoolExecutor(max_workers=min(len(years), config["nprocesses"])) as executor:
             parallel = {
@@ -375,13 +409,17 @@ def apply_time_kshape_clustering(n, periods, config):
             [parallel[year].result()[1] for year in parallel],
             axis=0,
         )
+        ts_map = pd.concat(
+            [parallel[year].result()[2] for year in parallel],
+            axis=0,
+        )
 
     n.set_snapshots(clustered_df.index)
     n.snapshot_weightings = weightings
 
     _write_reduced_to_network(n, clustered_df)
 
-    return n
+    return n, ts_map
 
 
 def apply_time_tsam_clustering(n, periods, method, config):
@@ -389,7 +427,7 @@ def apply_time_tsam_clustering(n, periods, method, config):
     years = n.investment_periods if n.multi_invest else [n.snapshots[0].year]
 
     if len(years) == 1:
-        clustered_df, weightings = single_year_tsam_clustering(n, n.snapshots, periods, method, config)
+        clustered_df, weightings, ts_y_map = single_year_tsam_clustering(n, n.snapshots, periods, method, config)
     else:
         with ProcessPoolExecutor(max_workers=min(len(years), config["nprocesses"])) as executor:
             parallel = {
@@ -410,23 +448,27 @@ def apply_time_tsam_clustering(n, periods, method, config):
         weightings = pd.concat(
             [parallel[year].result()[1] for year in parallel], axis=0
             )
+        ts_map = pd.concat(
+            [parallel[year].result()[2] for year in parallel], axis=0,
+        )
 
     n.set_snapshots(clustered_df.index)
     n.snapshot_weightings = weightings
 
     _write_reduced_to_network(n, clustered_df)
 
-    return n
+    return n, ts_map
 
 
-def apply_time_sampling(opts, n, tsam_clustering):
+def apply_time_sampling(opts, n, tsam_clustering, mapping_output):
+    mapping = pd.DataFrame()
 
     # n average hours
     for o in opts:
         m = re.match(r"^\d+h$", o, re.IGNORECASE)
         if m is not None:
             t0 = time.perf_counter()
-            n = average_every_nhours(n, m[0])
+            n, mapping = average_every_nhours(n, m[0])
             logging.info(f"Time sampling ({m[0]} averaging) completed in {time.perf_counter() - t0:.1f}s")
             break
 
@@ -441,9 +483,9 @@ def apply_time_sampling(opts, n, tsam_clustering):
 
         if op == "seg":
             # variable segmentation
-            n = apply_time_segmentation(n, n_periods, tsam_clustering)
+            n, mapping = apply_time_segmentation(n, n_periods, tsam_clustering)
         if op == "kshape":
-            n = apply_time_kshape_clustering(n, n_periods, tsam_clustering)
+            n, mapping = apply_time_kshape_clustering(n, n_periods, tsam_clustering)
         if op in ["kmeans", "kmedoids", "hac"]:
             # kmeans, kmedoids and hac with tsam
             method_map = {
@@ -451,7 +493,7 @@ def apply_time_sampling(opts, n, tsam_clustering):
             "kmedoids": "k_medoids",
             "hac": "hierarchical",
             }
-            n = apply_time_tsam_clustering(n, n_periods, method_map[op], tsam_clustering)
+            n, mapping = apply_time_tsam_clustering(n, n_periods, method_map[op], tsam_clustering)
 
         elapsed = time.perf_counter() - t0
         mins, secs = divmod(elapsed, 60)
@@ -461,4 +503,5 @@ def apply_time_sampling(opts, n, tsam_clustering):
         )
         break
 
+    mapping.to_csv(mapping_output)
     return n

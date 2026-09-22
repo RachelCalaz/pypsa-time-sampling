@@ -1592,7 +1592,7 @@ if __name__ == "__main__":
 
     # Apply time sampling methods
     opts = SCENARIO_SETUP["options"].split("-")
-    n = apply_time_sampling(opts, n, snakemake.config["tsam_clustering"])
+    n = apply_time_sampling(opts, n, snakemake.config["tsam_clustering"], snakemake.output.time_sampling_mapping)
     
     logging.info("Checking pu_profiles for infeasibilities")
     n = check_pu_profiles(n, snakemake.config["electricity"]["clean_pu_profiles"])

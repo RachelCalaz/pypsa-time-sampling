@@ -85,6 +85,7 @@ rule add_electricity:
         network = "networks/" + config["scenarios"]["working_folder"] + "/{scenario}/elec.nc",
         gen_emissions = "results/" + config["scenarios"]["working_folder"] + "/{scenario}/outputs/generator_emissions.csv",
         gen_stand_by_emissions = "results/" + config["scenarios"]["working_folder"] + "/{scenario}/outputs/generator_stand_by_emissions.csv",
+        time_sampling_mapping = "results/" + config["scenarios"]["working_folder"] + "/{scenario}/outputs/time_sampling_mapping.csv",
     threads: workflow.cores
     script: "scripts/add_electricity.py"
 
