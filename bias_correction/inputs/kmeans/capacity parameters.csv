@@ -1,0 +1,7 @@
+parameter,value
+max_iter,50
+learning_rate,0.05
+max_leaf_nodes,150
+min_samples_leaf,10
+l2_regularization,20
+max_bins,30
