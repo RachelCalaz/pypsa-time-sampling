@@ -4,6 +4,7 @@ import pypsa
 from pypsa.descriptors import get_switchable_as_dense as get_as_dense, expand_series, get_activity_mask
 from pypsa.optimization.common import reindex
 import os
+import numpy as np
 
 from _helpers import get_investment_periods
 # from add_electricity import load_costs, update_transmission_costs
@@ -342,3 +343,26 @@ def add_annual_co2_constraints(n, sns, scenario_setup, gen_emissions):
         lhs = gen_p.sel(period=y).sum("timestep") * gen_emissions[str(y)]
         rhs = (annual_limits.loc[y] * conv)
         n.model.add_constraints(lhs, "<=", rhs, name = f'annual_carbon_limits_{y}')
+
+"""
+********************************************************************************
+    Time step reduction
+********************************************************************************
+"""
+
+def typical_day_soc(n, sns):
+    if isinstance(sns, pd.MultiIndex):
+        period = sns.get_level_values(0).values
+        ts = sns.get_level_values(1)
+    else:
+        period = np.zeros(len(sns))
+        ts = sns
+
+    pos = np.arange(len(sns))
+    idx = pos[(ts.hour == 23) & (pos >= 24)]
+    idx = idx[period[idx] == period[idx - 24]]
+
+    for var in ['StorageUnit-state_of_charge', 'Store-e']:
+        if var in n.model.variables:
+            v = n.model[var]
+            n.model.add_constraints((v - v.shift(snapshot = 24)).isel(snapshot=idx) == 0, name = f'{var}_typical_day_soc')

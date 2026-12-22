@@ -61,6 +61,11 @@ def average_every_nhours(n, offset):
     m.set_snapshots(snapshot_weightings.index)
     m.snapshot_weightings = snapshot_weightings
 
+    weights = m.snapshot_weightings.objective
+    gens = m.generators.index[m.generators['ramp_limit_up'].notnull()]
+    m.generators_t['ramp_limit_up'] = pd.DataFrame(weights.values[:, None] * m.generators.loc[gens, 'ramp_limit_up'].values,index=m.snapshots, columns=gens).clip(upper=1)
+    m.generators_t['ramp_limit_down'] = pd.DataFrame(weights.values[:, None] * m.generators.loc[gens, 'ramp_limit_down'].values,index=m.snapshots, columns=gens).clip(upper=1)
+
     for c in n.iterate_components():
         pnl = getattr(m, c.list_name + "_t")
         for k, df in c.pnl.items():
@@ -148,7 +153,7 @@ def apply_time_segmentation(n, segments, config):
     years = n.investment_periods if n.multi_invest else [n.snapshots[0].year]
 
     if len(years) == 1:
-        segmented_df, weightings, ts_y_map = single_year_segmentation(n, n.snapshots, segments, config)
+        segmented_df, weightings, ts_map = single_year_segmentation(n, n.snapshots, segments, config)
     else:
 
         with ProcessPoolExecutor(max_workers = min(len(years),config['nprocesses'])) as executor:
@@ -178,7 +183,7 @@ def apply_time_segmentation(n, segments, config):
 
     _write_reduced_to_network(n, segmented_df)
 
-    # Adjusting ramp limits by snapshot weightings for segmentation method only
+    # Adjusting ramp limits by snapshot weightings
     weights = n.snapshot_weightings.objective
     gens = n.generators.index[n.generators['ramp_limit_up'].notnull()]
     n.generators_t['ramp_limit_up'] = pd.DataFrame(weights.values[:, None] * n.generators.loc[gens, 'ramp_limit_up'].values,index=n.snapshots, columns=gens).clip(upper=1)
@@ -387,7 +392,7 @@ def apply_time_kshape_clustering(n, periods, config):
     years = n.investment_periods if n.multi_invest else [n.snapshots[0].year]
 
     if len(years) == 1:
-        clustered_df, weightings, ts_y_map = single_year_kshape_clustering(n, n.snapshots, periods, config)
+        clustered_df, weightings, ts_map = single_year_kshape_clustering(n, n.snapshots, periods, config)
     else:
         with ProcessPoolExecutor(max_workers=min(len(years), config["nprocesses"])) as executor:
             parallel = {
@@ -415,7 +420,7 @@ def apply_time_kshape_clustering(n, periods, config):
         )
 
     n.set_snapshots(clustered_df.index)
-    n.snapshot_weightings = weightings
+    n.snapshot_weightings = pd.DataFrame({'objective': weightings, 'generators': weightings, 'stores': 1.0}, index = clustered_df.index)
 
     _write_reduced_to_network(n, clustered_df)
 
@@ -427,7 +432,7 @@ def apply_time_tsam_clustering(n, periods, method, config):
     years = n.investment_periods if n.multi_invest else [n.snapshots[0].year]
 
     if len(years) == 1:
-        clustered_df, weightings, ts_y_map = single_year_tsam_clustering(n, n.snapshots, periods, method, config)
+        clustered_df, weightings, ts_map = single_year_tsam_clustering(n, n.snapshots, periods, method, config)
     else:
         with ProcessPoolExecutor(max_workers=min(len(years), config["nprocesses"])) as executor:
             parallel = {
@@ -453,7 +458,7 @@ def apply_time_tsam_clustering(n, periods, method, config):
         )
 
     n.set_snapshots(clustered_df.index)
-    n.snapshot_weightings = weightings
+    n.snapshot_weightings = pd.DataFrame({'objective': weightings, 'generators': weightings, 'stores': 1.0}, index = clustered_df.index)
 
     _write_reduced_to_network(n, clustered_df)
 

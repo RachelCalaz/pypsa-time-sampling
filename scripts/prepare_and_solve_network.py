@@ -67,7 +67,7 @@ from add_electricity import load_extendable_parameters#, update_transmission_cos
 import xarray as xr
 import warnings
 warnings.simplefilter(action='ignore', category=FutureWarning) # Comment out for debugging and development
-from custom_constraints import set_operational_limits, ccgt_steam_constraints, reserve_margin_constraints, add_annual_co2_constraints
+from custom_constraints import set_operational_limits, ccgt_steam_constraints, reserve_margin_constraints, add_annual_co2_constraints, typical_day_soc
 idx = pd.IndexSlice
 import os
 from add_electricity import check_pu_profiles
@@ -460,6 +460,8 @@ def solve_network(n, sns, full_outages_pu_max):
             gen_emissions = pd.read_csv(snakemake.input["generator_emissioans"],index_col=[0])
             add_annual_co2_constraints(n, sns, param, SCENARIO_SETUP, gen_emissions)
 
+    if re.search(r'\d+(KMEANS|KMEDOIDS|HAC|KSHAPE)', SCENARIO_SETUP['options'], re.IGNORECASE):
+        typical_day_soc(n, sns)
 
     reserve_margin_constraints(n, sns, SCENARIO_SETUP, snakemake)
 
