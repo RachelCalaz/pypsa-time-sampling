@@ -4,6 +4,31 @@ SPDX-FileCopyrightText:  PyPSA-RSA, PyPSA-Eur and PyPSA-Earth Authors
 SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
+# A time sampling investigation for South Africa's power system using PyPSA-RSA
+
+This repository is a fork of PyPSA-RSA and investigates the implementation of six time sampling methods along with a post processing machine learning bias correction step. The time sampling methods available to use are:
+- Uniform averaging
+- Segmentation
+- K-means
+- K-medoids
+- Hierarchical agglomerative clustering
+- K-shape
+
+
+To install and use this repository, type the following in your terminal:
+
+```bash
+    git clone https://github.com/RachelCalaz/pypsa-time-sampling.git
+```
+
+To install the required environment, in the repository use the following:
+
+```bash
+    conda env create -f envs/environment.yaml
+```
+
+# Original PyPSA-RSA README
+
 # Development Status: **Under development**
 
 [![Documentation Status](https://readthedocs.org/projects/pypsa-earth/badge/?version=latest)](https://pypsa-rsa.readthedocs.io/en/latest/?badge=latest)
