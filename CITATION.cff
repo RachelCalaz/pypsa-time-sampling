@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+title: "A time sampling investigation for South Africa's power system using PyPSA-RSA"
+abstract: "This repository is a fork of PyPSA-RSA (https://github.com/MeridianEconomics/pypsa-rsa) and investigates the implementation of six time sampling methods in a power system model representing South Africa. This repository further investigates a post processing machine learning bias correction step."
+version: 1.0.0
+license: AGPL-3.0-or-later
+repository-code: "https://github.com/RachelCalaz/pypsa-time-sampling"
+type: software
+message: "If you use this software, please cite it using the following metadata as well as the original PyPSA-RSA repository."
+authors:
+  - family-names: "Calaz"
+    given-names: "Rachel"
+references:
+  - type: software
+    title: "PyPSA-RSA: An open Optimisation Model of the South African Power System"
+    authors:
+      - name: "Meridian Economics"
+    repository-code: "https://github.com/MeridianEconomics/pypsa-rsa"
